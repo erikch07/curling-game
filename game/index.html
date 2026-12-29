@@ -99,7 +99,7 @@
     <h1>Curling Clash</h1>
     <span class="tag">Draw, take out, sweep — closest to the button scores.</span>
     <div class="spacer"></div>
-    <button id="btnSound" title="Toggle sound">🔊 Sound</button>
+    <button id="btnSound" title="Toggle sound">Sound: on</button>
     <button id="btnHelp">? How to play</button>
     <button id="btnNew" class="primary">↻ New game</button>
   </header>
@@ -128,13 +128,13 @@
       <div class="meter"><div class="fill" id="powerFill"></div><div class="tick" id="drawTick" title="Draw weight"></div></div>
       <span id="powerPct">0%</span>
     </div>
-    <div class="group" id="sweepHint">🧹 While your stone slides: <b>hold mouse / S</b> to sweep</div>
+    <div class="group" id="sweepHint">While your stone slides: <b>hold mouse / S</b> to sweep</div>
   </div>
 
   <footer class="hint">
     <b>Mouse:</b> drag back from the stone to aim (dotted line = predicted path), release to throw;
     hold the button while it slides to sweep — sweeping makes the stone travel farther and curl less.
-    <b>Keyboard:</b> <kbd>←</kbd><kbd>→</kbd> aim · <kbd>↑</kbd><kbd>↓</kbd> power · <kbd>Q</kbd>/<kbd>E</kbd> spin ·
+    <b>Keyboard:</b> <kbd>Left</kbd>/<kbd>Right</kbd> aim · <kbd>Up</kbd>/<kbd>Down</kbd> power · <kbd>Q</kbd>/<kbd>E</kbd> spin ·
     <kbd>Space</kbd> throw · hold <kbd>S</kbd> to sweep · <kbd>R</kbd> restart.
     4 stones each per end, 4 ends. The team that scores gives up the hammer (last stone).
   </footer>
@@ -187,6 +187,7 @@ let particles = [];       // ice spray {x,y,vx,vy,life}
 let bannerTimer = 0, aiTimer = 0;
 let soundOn = true, audioCtx = null;
 let demoFreeze = false;   // screenshot staging: render a posed scene
+let impactFx = null;      // {x,y} collision starburst (takeout staging)
 
 const canvas = document.getElementById("game");
 const ctx = canvas.getContext("2d");
@@ -251,7 +252,9 @@ iceCanvas.width = W; iceCanvas.height = H;
   ring(RING.outer, "rgba(38,102,196,.88)");
   ring(RING.mid,   "rgba(248,252,255,.96)");
   ring(RING.inner, "rgba(214,48,72,.92)");
-  ring(RING.button,"rgba(248,252,255,.98)");
+  ring(RING.button,"rgba(248,252,255,.98)");   // white button at the centre
+  c.strokeStyle = "rgba(160,40,60,.55)"; c.lineWidth = 1.5;
+  c.beginPath(); c.arc(HOUSE_X, CENTER_Y, RING.button, 0, 7); c.stroke();
   c.strokeStyle = "rgba(20,50,90,.35)"; c.lineWidth = 1.5;
   [RING.outer, RING.mid, RING.inner].forEach(r => {
     c.beginPath(); c.arc(HOUSE_X, CENTER_Y, r, 0, 7); c.stroke();
@@ -260,10 +263,11 @@ iceCanvas.width = W; iceCanvas.height = H;
   // hog line (red) and back line
   c.fillStyle = "rgba(214,48,72,.75)"; c.fillRect(HOG_X - 3, 27, 6, H - 54);
   c.fillStyle = "rgba(38,102,196,.6)"; c.fillRect(BACK_X - 2, 27, 4, H - 54);
-  c.fillStyle = "rgba(30,70,120,.75)"; c.font = "700 12px sans-serif";
-  c.fillText("HOG LINE", HOG_X - 30, 44);
-  c.fillText("BACK LINE", BACK_X - 34, 44);
-  c.fillText("HOUSE", HOUSE_X - 22, CENTER_Y - RING.outer - 10);
+  c.fillStyle = "rgba(30,70,120,.8)"; c.font = "700 12px sans-serif";
+  c.textAlign = "right"; c.fillText("HOG LINE", HOG_X - 10, 44);   // clear of the red line
+  c.textAlign = "left";  c.fillText("BACK LINE", BACK_X + 10, 44); // clear of the back line
+  c.textAlign = "right"; c.fillText("HOUSE", HOUSE_X - 10, CENTER_Y - RING.outer - 10);
+  c.textAlign = "left";
 
   // hack (foothold) at the delivery end
   c.fillStyle = "#33475e";
@@ -332,31 +336,58 @@ function drawBrush(c, x, y, team) {
   c.restore();
 }
 
-function drawAimGuide(c) {
-  // simulate the throw (friction + curl, no collisions) and dot the path
+let aimCache = { key: "", pts: [], end: null, contact: false };
+function simulateAim() {
+  // Same friction + curl model as stepPhysics, integrated ahead of time.
+  // Cached: recomputed only when aim or stone positions change.
+  const key = [aim.angle.toFixed(4), aim.power.toFixed(3), aim.spin,
+    stones.filter(s => !s.dead).map(s => Math.round(s.x) + "," + Math.round(s.y)).join(";")].join("|");
+  if (key === aimCache.key) return aimCache;
   const v0 = MIN_POWER + aim.power * (MAX_POWER - MIN_POWER);
   let x = HACK.x, y = HACK.y;
   let vx = Math.cos(aim.angle) * v0, vy = Math.sin(aim.angle) * v0;
-  const dt = 0.045;
-  c.save();
-  for (let i = 0; i < 130; i++) {
+  const dt = 0.03, pts = [];
+  let contact = false;
+  for (let i = 0; i < 400; i++) {
     const sp = Math.hypot(vx, vy);
     if (sp < STOP_SPEED) break;
-    const dec = FRICTION * dt;
     const curlA = aim.spin * CURL * clamp(1.25 - sp / 320, 0.25, 1.25);
-    vx += (-vx / sp * FRICTION + -vy / sp * curlA) * dt;
-    vy += (-vy / sp * FRICTION +  vx / sp * curlA) * dt;
+    const ux = vx / sp, uy = vy / sp;
+    vx += (-ux * FRICTION - uy * curlA) * dt;
+    vy += (-uy * FRICTION + ux * curlA) * dt;
     x += vx * dt; y += vy * dt;
-    if (i % 3 === 0) {
-      const fade = 1 - i / 130;
-      c.fillStyle = `rgba(20,80,160,${0.15 + fade * 0.55})`;
-      c.beginPath(); c.arc(x, y, 3.4 * fade + 1, 0, 7); c.fill();
+    pts.push({ x, y });
+    if (stones.some(s => !s.dead && Math.hypot(s.x - x, s.y - y) < STONE_R * 2)) {
+      contact = true; break;              // stop the preview at first contact
     }
-    if (x > W || y < 20 || y > H - 20) break;
+    if (x > W - 10 || y < 34 || y > H - 34) break;
   }
-  // ghost stone where it would stop
-  c.strokeStyle = "rgba(20,80,160,.8)"; c.lineWidth = 2; c.setLineDash([5, 4]);
-  c.beginPath(); c.arc(x, y, STONE_R, 0, 7); c.stroke();
+  aimCache = { key, pts, end: { x, y }, contact };
+  return aimCache;
+}
+function drawAimGuide(c) {
+  const { pts, end, contact } = simulateAim();
+  if (!pts.length) return;
+  c.save();
+  // faint continuous curve under the dots so the bend reads clearly
+  c.strokeStyle = "rgba(20,80,160,.28)"; c.lineWidth = 3; c.lineCap = "round";
+  c.beginPath(); c.moveTo(HACK.x, HACK.y);
+  for (const p of pts) c.lineTo(p.x, p.y);
+  c.stroke();
+  // dots along the simulated path, tapering as the stone slows
+  pts.forEach((p, i) => {
+    if (i % 4 !== 0) return;
+    const fade = 1 - i / pts.length;
+    c.fillStyle = `rgba(16,72,150,${0.25 + fade * 0.6})`;
+    c.beginPath(); c.arc(p.x, p.y, 2 + 2.4 * fade, 0, 7); c.fill();
+  });
+  // ghost stone at the predicted rest point (or first contact)
+  c.strokeStyle = contact ? "rgba(200,60,60,.9)" : "rgba(20,80,160,.85)";
+  c.lineWidth = 2; c.setLineDash([5, 4]);
+  c.beginPath(); c.arc(end.x, end.y, STONE_R, 0, 7); c.stroke();
+  c.setLineDash([]);
+  c.fillStyle = contact ? "rgba(200,60,60,.95)" : "rgba(20,80,160,.9)";
+  c.beginPath(); c.arc(end.x, end.y, 3, 0, 7); c.fill();
   c.restore();
 }
 
@@ -554,7 +585,7 @@ function finishThrow() {
   phase = lastEnd ? "over" : "banner";
   bannerTimer = lastEnd ? 9999 : 3.0;
   if (lastEnd) setTimeout(() => showBanner(
-    total[0] > total[1] ? "🏆 You win the match!" : "CPU wins the match",
+    total[0] > total[1] ? "You win the match!" : "CPU wins the match",
     `Final score  You ${total[0]} — ${total[1]} CPU · press R or New game to play again`), 2600);
   setStatus(lastEnd ? "Match over" : `End ${endNo} complete`,
     `You ${total[0]} — ${total[1]} CPU`);
@@ -584,7 +615,8 @@ function updateScoreboard() {
       const v = scores[t][i];
       html += `<td class="${i === endNo - 1 && phase !== "over" ? "cur" : ""}">${v === undefined ? "–" : v}</td>`;
     }
-    html += `<td class="total">${sum(scores[t])}</td><td>${hammer === t ? "🔨" : ""}</td></tr>`;
+    const hammerIcon = '<svg width="20" height="20" viewBox="0 0 24 24" aria-label="hammer" style="vertical-align:-3px"><path d="M13.8 3.2l7 7-2.6 2.6-7-7z" fill="#c8d8ea"/><path d="M11.5 8.5l4 4L7 21a2.1 2.1 0 0 1-3-3z" fill="#d99a4e"/></svg>';
+    html += `<td class="total">${sum(scores[t])}</td><td>${hammer === t ? hammerIcon : ""}</td></tr>`;
   }
   $("scoreTable").innerHTML = html;
   // stones-remaining pips
@@ -684,7 +716,7 @@ document.querySelectorAll(".spinBtn").forEach(b =>
 $("btnNew").addEventListener("click", newGame);
 $("btnSound").addEventListener("click", e => {
   soundOn = !soundOn;
-  e.target.textContent = soundOn ? "🔊 Sound" : "🔇 Muted";
+  e.target.textContent = soundOn ? "Sound: on" : "Sound: off";
 });
 $("btnHelp").addEventListener("click", () => {
   showBanner("How to play",
@@ -698,10 +730,18 @@ $("btnHelp").addEventListener("click", () => {
 function render() {
   ctx.drawImage(iceCanvas, 0, 0);
 
-  // sweep brush marks fading on the ice
-  for (const t of sweepTrail) {
-    ctx.fillStyle = `rgba(255,255,255,${t.life * 0.5})`;
-    ctx.beginPath(); ctx.ellipse(t.x, t.y, 20, 13, 0, 0, 7); ctx.fill();
+  // sweep brush trail: a soft polished streak that fades behind the brush
+  if (sweepTrail.length > 1) {
+    ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (const [width, alpha, tint] of [[34, 0.20, '110,175,230'], [20, 0.34, '255,255,255'], [9, 0.5, '255,255,255']]) {
+      ctx.lineWidth = width;
+      for (let i = 1; i < sweepTrail.length; i++) {
+        const a = sweepTrail[i - 1], b = sweepTrail[i];
+        ctx.strokeStyle = `rgba(${tint},${alpha * Math.min(a.life, b.life)})`;
+        ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      }
+    }
+    ctx.restore();
   }
 
   // aim guide + stone waiting at the hack
@@ -728,6 +768,17 @@ function render() {
       (active.team === 1 && active.aiSweep && speedOf(active) < 190) || demoFreeze && active.sweepPose))
     drawBrush(ctx, active.x + 30, active.y, active.team);
 
+  if (impactFx) { // gold starburst at the collision point
+    ctx.save(); ctx.strokeStyle = "rgba(255,180,40,.95)"; ctx.lineWidth = 3; ctx.lineCap = "round";
+    for (let i = 0; i < 10; i++) {
+      const a = i / 10 * Math.PI * 2 + 0.3, r1 = 14, r2 = 26 + (i % 3) * 7;
+      ctx.beginPath();
+      ctx.moveTo(impactFx.x + Math.cos(a) * r1, impactFx.y + Math.sin(a) * r1);
+      ctx.lineTo(impactFx.x + Math.cos(a) * r2, impactFx.y + Math.sin(a) * r2);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
   // ice spray particles
   for (const p of particles) {
     ctx.fillStyle = `rgba(255,255,255,${clamp(p.life, 0, 1) * 0.9})`;
@@ -770,7 +821,7 @@ function frame(now) {
 }
 
 // ================================================================
-//  Screenshot staging (?demo=cover|aim|scoring|sweep)
+//  Screenshot staging (?demo=cover|aim|takeout|scoring)
 //  Poses a real mid-match scene so the game can be photographed.
 // ================================================================
 function demoStone(team, x, y, angle) {
@@ -789,9 +840,9 @@ function setupDemo(kind) {
     demoStone(0, HOUSE_X - 96, CENTER_Y + 38, 0.2),
     demoStone(1, HOG_X + 108, CENTER_Y - 58, 1.7),    // guard
   ];
-  if (kind === "cover" || kind === "sweep") {
+  if (kind === "cover") {
     throwIdx = 5; phase = "sliding";
-    const s = demoStone(0, kind === "cover" ? 512 : 648, CENTER_Y + 26, 0.9);
+    const s = demoStone(0, 512, CENTER_Y + 26, 0.9);
     s.moving = true; s.sweepPose = true; s.vx = 150;
     stones.push(s);
     sweeping = true;
@@ -802,11 +853,33 @@ function setupDemo(kind) {
       vx: 0, vy: 0, life: 0.4 + Math.random() * 0.6 });
     setStatus("End 3 — stone away, sweeping!",
       "You counting 1 · hammer: You · hold mouse / S to sweep");
-    aim.power = 0.58; updatePower();
+    aim.power = 0.36; updatePower();
   } else if (kind === "aim") {
     throwIdx = 3; phase = "aim";
-    aim.angle = -0.045; aim.power = 0.56; setSpin(1); updatePower();
+    aim.angle = -0.10; aim.power = 0.34; setSpin(1); updatePower(); // draw weight, curls in
     setStatus("End 3 — your throw", "3 stones left · You counting 1 · hammer: You");
+  } else if (kind === "takeout" || kind === "sweep") {
+    // red stone has just driven the blue shot stone out of the house
+    throwIdx = 6; phase = "sliding";
+    stones = [
+      demoStone(0, HOUSE_X + 8, CENTER_Y - 6, 0.7),          // shooter, near button
+      demoStone(1, HOUSE_X + 96, CENTER_Y - 62, 2.4),        // blue knocked out toward the back line
+      demoStone(0, HOUSE_X - 62, CENTER_Y - 48, 1.1),
+      demoStone(1, HOUSE_X + 6, CENTER_Y + 66, 2.9),
+      demoStone(0, HOUSE_X - 96, CENTER_Y + 38, 0.2),
+      demoStone(1, HOG_X + 108, CENTER_Y - 58, 1.7),         // guard
+      demoStone(1, HOUSE_X + 88, CENTER_Y + 52, 1.4),
+    ];
+    stones[0].moving = true; stones[1].moving = true;
+    for (let i = 0; i < 14; i++)  // motion streak behind the ejected stone
+      sweepTrail.push({ x: stones[1].x - 18 - i * 11, y: stones[1].y + 10 + i * 5, life: 0.9 - i * 0.05 });
+    impactFx = { x: HOUSE_X + 34, y: CENTER_Y - 24 };
+    for (let i = 0; i < 34; i++) particles.push({  // impact spray
+      x: HOUSE_X + 34 + (Math.random() * 60 - 20), y: CENTER_Y - 24 + (Math.random() * 60 - 30),
+      vx: 0, vy: 0, life: 0.5 + Math.random() * 0.6 });
+    setStatus("End 3 — takeout!",
+      "You drive the blue shot stone out · You counting 1 · hammer: You");
+    aim.power = 0.72; updatePower();
   } else if (kind === "scoring") {
     throwIdx = 8; phase = "banner";
     stones.push(demoStone(1, HOUSE_X + 88, CENTER_Y + 52, 1.4));
