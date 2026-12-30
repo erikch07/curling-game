@@ -1,0 +1,120 @@
+/* Curling Clash — input.js
+   Mouse/touch/keyboard input, format & difficulty pickers, shot calls.
+   Classic script, loaded in order by index.html; no modules, no network. */
+// ================================================================
+//  Input: mouse / touch drag-to-throw, hold-to-sweep, keyboard
+// ================================================================
+function pointerPos(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * W / r.width, y: (e.clientY - r.top) * H / r.height };
+}
+canvas.addEventListener("pointerdown", e => {
+  canvas.setPointerCapture(e.pointerId);
+  if (phase === "aim" && currentTeam() === 0) dragging = pointerPos(e);
+  else if (phase === "sliding") mouseSweep = true;
+});
+canvas.addEventListener("pointermove", e => {
+  if (!dragging) return;
+  const p = pointerPos(e);
+  // slingshot: pull back away from the target; direction is opposite the drag
+  const dx = HACK.x - p.x, dy = HACK.y - p.y;
+  const len = Math.hypot(dx, dy);
+  if (len > 12) {
+    aim.angle = clamp(Math.atan2(dy, dx), -0.42, 0.42);
+    aim.power = clamp((len - 20) / 300, 0.03, 1);
+    updatePower();
+  }
+});
+canvas.addEventListener("pointerup", () => {
+  if (dragging && phase === "aim") {
+    const speed = MIN_POWER + aim.power * (MAX_POWER - MIN_POWER);
+    dragging = null;
+    throwStone(0, aim.angle, speed, aim.spin, false);
+  }
+  mouseSweep = false;
+});
+canvas.addEventListener("pointercancel", () => { dragging = null; mouseSweep = false; });
+
+const keys = {};
+window.addEventListener("keydown", e => {
+  keys[e.key.toLowerCase()] = true;
+  if (e.key === " ") e.preventDefault();
+  if (e.key.toLowerCase() === "r") newGame();
+  if (phase !== "aim" || currentTeam() !== 0) return;
+  if (e.key === "ArrowLeft") aim.angle = clamp(aim.angle - 0.006, -0.42, 0.42);
+  if (e.key === "ArrowRight") aim.angle = clamp(aim.angle + 0.006, -0.42, 0.42);
+  if (e.key === "ArrowUp") { aim.power = clamp(aim.power + 0.02, 0.03, 1); updatePower(); }
+  if (e.key === "ArrowDown") { aim.power = clamp(aim.power - 0.02, 0.03, 1); updatePower(); }
+  if (e.key.toLowerCase() === "q") setSpin(-1);
+  if (e.key.toLowerCase() === "e") setSpin(1);
+  if (e.key === " ") {
+    const speed = MIN_POWER + aim.power * (MAX_POWER - MIN_POWER);
+    throwStone(0, aim.angle, speed, aim.spin, false);
+  }
+});
+window.addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+function setSpin(v) {
+  aim.spin = v;
+  document.querySelectorAll(".spinBtn").forEach(b =>
+    b.classList.toggle("on", +b.dataset.spin === v));
+}
+document.querySelectorAll(".spinBtn").forEach(b =>
+  b.addEventListener("click", () => setSpin(+b.dataset.spin)));
+
+// ---------- format / difficulty pickers (restart the match) ----------
+document.querySelectorAll(".formatBtn").forEach(b =>
+  b.addEventListener("click", () => {
+    const f = FORMATS[b.dataset.format];
+    TOTAL_ENDS = f.ends; STONES_PER_END = f.stones;
+    document.querySelectorAll(".formatBtn").forEach(x =>
+      x.classList.toggle("on", x === b));
+    newGame();
+    setStatus(`New match — ${f.label}`,
+      `${f.stones} stones each per end · hammer: You · drag back and release`);
+  }));
+document.querySelectorAll(".diffBtn").forEach(b =>
+  b.addEventListener("click", () => {
+    difficulty = DIFFICULTIES[b.dataset.diff];
+    document.querySelectorAll(".diffBtn").forEach(x =>
+      x.classList.toggle("on", x === b));
+    newGame();
+    setStatus(`CPU skip Nova — ${difficulty.label}`,
+      "Drag back from the stone and release to throw.");
+  }));
+
+// ---------- shot calls: one-tap aim/power/spin presets ----------
+function callShot(kind) {
+  if (phase !== "aim" || currentTeam() !== 0) return;
+  const inHouse = houseStones()
+    .map(s => ({ s, d: Math.hypot(s.x - HOUSE_X, s.y - CENTER_Y) }))
+    .sort((a, b) => a.d - b.d);
+  const oppBest = inHouse.find(e => e.s.team === 1);
+  let tx = HOUSE_X, ty = CENTER_Y, extra = 0;
+  if (kind === "guard") { tx = HOG_X + 100; ty = CENTER_Y; }
+  if (kind === "takeout" && oppBest) { tx = oppBest.s.x; ty = oppBest.s.y; extra = 185; }
+  if (kind === "takeout" && !oppBest) kind = "draw";
+  const spin = ty <= CENTER_Y ? 1 : -1;
+  const d = Math.hypot(tx - HACK.x, ty - HACK.y);
+  const v = Math.sqrt(2 * iceFriction(false) * d + extra * extra);
+  const drift = spin * clamp(d / 26, 8, 30);
+  aim.angle = clamp(Math.atan2((ty - drift) - HACK.y, tx - HACK.x), -0.42, 0.42);
+  aim.power = clamp((v - MIN_POWER) / (MAX_POWER - MIN_POWER), 0.03, 1);
+  setSpin(spin); updatePower();
+  setStatus(`Shot called: ${kind}`,
+    kind === "takeout" ? "Pace to drive Nova's shot stone out — release to throw."
+      : kind === "guard" ? "Guard the centre line in front of the house."
+      : "Draw weight to the button — sweep to carry it home.");
+}
+document.querySelectorAll(".shotBtn").forEach(b =>
+  b.addEventListener("click", () => callShot(b.dataset.shot)));
+$("btnNew").addEventListener("click", newGame);
+$("btnSound").addEventListener("click", e => {
+  soundOn = !soundOn;
+  e.target.textContent = soundOn ? "Sound: on" : "Sound: off";
+});
+$("btnHelp").addEventListener("click", () => {
+  showBanner("How to play",
+    "Drag back & release to throw · hold mouse/S to sweep · closest stone scores · 4 stones × 4 ends");
+  bannerTimer = 4.5; if (phase === "aim") phase = "aim";
+});
