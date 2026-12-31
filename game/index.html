@@ -18,7 +18,7 @@
   }
   *{box-sizing:border-box; margin:0; padding:0;}
   body{
-    font-family:"Segoe UI", system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    font-family:"Segoe UI", system-ui, -apple-system, sans-serif;
     color:var(--ink); min-height:100vh; padding:14px 12px 20px;
     background:
       radial-gradient(1100px 500px at 50% -120px, #2b5a8f 0%, transparent 60%),
@@ -30,7 +30,6 @@
   h1{font-size:30px; letter-spacing:.5px; font-weight:800;
      background:linear-gradient(90deg,#fff,#bfe0ff 55%,#7fb8f2);
      -webkit-background-clip:text; background-clip:text; color:transparent;}
-  h1 .zh{font-size:19px; font-weight:700;}
   .tag{color:var(--muted); font-size:13px;}
   .spacer{flex:1;}
   button{
@@ -151,13 +150,13 @@
   </div>
 
   <footer class="hint">
-    <b>Mouse:</b> drag back from the stone to aim (dotted line = predicted path), release to throw;
+    <b>Mouse:</b> drag back from the stone to aim (dotted line = predicted path), release to throw — a short drag cancels;
     hold the button while it slides to sweep — sweeping makes the stone travel farther and curl less.
     <b>Keyboard:</b> <kbd>Left</kbd>/<kbd>Right</kbd> aim · <kbd>Up</kbd>/<kbd>Down</kbd> power · <kbd>Q</kbd>/<kbd>E</kbd> spin ·
     <kbd>Space</kbd> throw · hold <kbd>S</kbd> to sweep · <kbd>R</kbd> restart.
     Pick a format (Sprint 4×4, Classic 6×6, Championship 8 ends × 8 stones) and a CPU
     difficulty, or tap a shot call (Draw / Guard / Takeout) to preset aim, power and spin.
-    The team that scores gives up the hammer (last stone).
+    Nova starts with the hammer, so you throw first; the team that scores an end gives up the hammer (last stone).
   </footer>
 </div>
 

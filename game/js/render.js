@@ -78,13 +78,13 @@ function frame(now) {
       aiTimer -= dt;
       if (aiTimer <= 0) {
         const t = aiChooseThrow();
-        throwStone(1, t.angle, t.speed, t.spin, Math.random() < 0.7);
+        throwStone(1, t.angle, t.speed, t.spin, t.sweep); // sweep only if projected short
       }
     } else if (phase === "banner") {
       bannerTimer -= dt;
       if (bannerTimer <= 0) { hideBanner(); endNo++; startEnd(); }
     }
-    if (bannerTimer > 0 && phase === "aim") { // help banner auto-hide
+    if (bannerTimer > 0 && phase !== "banner" && phase !== "over") { // help banner auto-hide
       bannerTimer -= dt; if (bannerTimer <= 0) hideBanner();
     }
     sweepTrail = sweepTrail.filter(t => (t.life -= dt * 0.55) > 0);

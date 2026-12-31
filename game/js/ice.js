@@ -37,6 +37,14 @@ iceCanvas.width = W; iceCanvas.height = H;
   board.addColorStop(0, "#274b73"); board.addColorStop(1, "#16324f");
   c.fillStyle = board; c.fillRect(0, 0, W, 24); c.fillRect(0, H - 24, W, 24);
   c.fillStyle = "rgba(255,201,77,.9)"; c.fillRect(0, 24, W, 3); c.fillRect(0, H - 27, W, 3);
+  // arena lettering on the boards
+  c.fillStyle = "rgba(220,238,255,.6)"; c.font = "800 13px sans-serif";
+  c.textAlign = "center";
+  for (const bx of [180, 500, 820]) {
+    c.fillText("C U R L I N G   C L A S H", bx, 17);
+    c.fillText("C U R L I N G   C L A S H", bx, H - 8);
+  }
+  c.textAlign = "left";
 
   // centre line + tee line
   c.strokeStyle = "rgba(70,120,175,.55)"; c.lineWidth = 2;
@@ -134,31 +142,21 @@ function drawBrush(c, x, y, team) {
 
 let aimCache = { key: "", pts: [], end: null, contact: false };
 function simulateAim() {
-  // Same friction + curl model as stepPhysics, integrated ahead of time.
-  // Cached: recomputed only when aim or stone positions change.
-  const key = [aim.angle.toFixed(4), aim.power.toFixed(3), aim.spin,
+  // Same integrator as the shot calls and Nova (simulateShot in
+  // config.js), so the preview prices in this end's ice exactly.
+  // Cached: recomputed only when aim, ice or stone positions change.
+  const key = [aim.angle.toFixed(4), aim.power.toFixed(3), aim.spin, ice.name,
     stones.filter(s => !s.dead).map(s => Math.round(s.x) + "," + Math.round(s.y)).join(";")].join("|");
   if (key === aimCache.key) return aimCache;
   const v0 = MIN_POWER + aim.power * (MAX_POWER - MIN_POWER);
-  let x = HACK.x, y = HACK.y;
-  let vx = Math.cos(aim.angle) * v0, vy = Math.sin(aim.angle) * v0;
-  const dt = 0.03, pts = [];
-  let contact = false;
-  for (let i = 0; i < 400; i++) {
-    const sp = Math.hypot(vx, vy);
-    if (sp < STOP_SPEED) break;
-    const curlA = aim.spin * CURL * (ice.curlMul || 1) * clamp(1.25 - sp / 320, 0.25, 1.25);
-    const ux = vx / sp, uy = vy / sp;
-    vx += (-ux * iceFriction(false) - uy * curlA) * dt;
-    vy += (-uy * iceFriction(false) + ux * curlA + ice.drift) * dt;
-    x += vx * dt; y += vy * dt;
-    pts.push({ x, y });
-    if (stones.some(s => !s.dead && Math.hypot(s.x - x, s.y - y) < STONE_R * 2)) {
-      contact = true; break;              // stop the preview at first contact
+  const sim = simulateShot(aim.angle, v0, aim.spin, true);
+  let pts = sim.pts, end = { x: sim.x, y: sim.y }, contact = false;
+  for (let i = 0; i < pts.length; i++) { // stop the preview at first contact
+    if (stones.some(s => !s.dead && Math.hypot(s.x - pts[i].x, s.y - pts[i].y) < STONE_R * 2)) {
+      contact = true; end = pts[i]; pts = pts.slice(0, i + 1); break;
     }
-    if (x > W - 10 || y < 34 || y > H - 34) break;
   }
-  aimCache = { key, pts, end: { x, y }, contact };
+  aimCache = { key, pts, end, contact };
   return aimCache;
 }
 function drawAimGuide(c) {
@@ -171,8 +169,9 @@ function drawAimGuide(c) {
   for (const p of pts) c.lineTo(p.x, p.y);
   c.stroke();
   // dots along the simulated path, tapering as the stone slows
+  const stride = Math.max(1, Math.round(pts.length / 46));
   pts.forEach((p, i) => {
-    if (i % 4 !== 0) return;
+    if (i % stride !== 0) return;
     const fade = 1 - i / pts.length;
     c.fillStyle = `rgba(16,72,150,${0.25 + fade * 0.6})`;
     c.beginPath(); c.arc(p.x, p.y, 2 + 2.4 * fade, 0, 7); c.fill();

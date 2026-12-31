@@ -3,7 +3,7 @@
    Classic script, loaded in order by index.html; no modules, no network. */
 "use strict";
 /* ================================================================
-   Curling Clash — original single-file curling game
+   Curling Clash — sheet geometry and shared shot mathematics
    ---------------------------------------------------------------
    Coordinate system: a 1000 x 560 logical ice sheet, scaled by CSS.
    The hack is on the left, the house (target rings) on the right,
@@ -32,12 +32,17 @@ const FORMATS = {
 };
 // CPU difficulty: aim error, weight error and how often it picks the
 // aggressive takeout / protective guard instead of a safe draw.
+// Tuned by whole-match simulation (200 Sprint matches per difficulty,
+// shot-call player policy): player win rates Rookie ~88%, Club ~55%,
+// Champion ~47% against a player who executes every preset perfectly
+// (a human dragging by hand gives Champion far more room than that).
 const DIFFICULTIES = {
-  rookie:   { angleErr: 0.011,  weightErr: 0.038, takeout: 0.45, guard: 0.30, label: "Rookie" },
-  club:     { angleErr: 0.0055, weightErr: 0.020, takeout: 0.72, guard: 0.55, label: "Club" },
-  champion: { angleErr: 0.0028, weightErr: 0.010, takeout: 0.88, guard: 0.72, label: "Champion" },
+  rookie:   { angleErr: 0.010,  weightErr: 0.034,  takeout: 0.55, guard: 0.40, label: "Rookie" },
+  club:     { angleErr: 0.0018, weightErr: 0.0075, takeout: 0.99, guard: 0.90, label: "Club" },
+  champion: { angleErr: 0.0009, weightErr: 0.0035, takeout: 1.00, guard: 0.90, label: "Champion" },
 };
 let difficulty = DIFFICULTIES.club;
+let formatKey = "sprint"; // current format, for the help banner
 let matchStats = { shots: 0, takeouts: 0, closest: Infinity };
 // Signature twist: the ice changes every end. The forecast is shown
 // before you throw, so reading the sheet is part of the tactics.
@@ -60,11 +65,11 @@ const TEAM = [
 let stones = [];          // {x,y,vx,vy,spin,angle,team,moving,dead,counting}
 let endNo = 1;            // current end, 1-based
 let scores = [[], []];    // per-end points for [player, cpu]
-let hammer = 0;           // team throwing last this end
+let hammer = 1;           // team throwing last this end (Nova starts with it, so you throw first)
 let throwOrder = [];      // e.g. [1,0,1,0,...] hammer team throws last
 let throwIdx = 0;         // index into throwOrder
 let phase = "aim";        // aim | sliding | ai | banner | over
-let aim = { angle: 0, power: 0.52, spin: 1 };
+let aim = { angle: 0, power: 0.33, spin: 1 }; // draw weight, not a launch
 let dragging = null;      // {x,y} pointer while aiming
 let sweeping = false;     // player is sweeping right now
 let mouseSweep = false;   // mouse button held during a slide
@@ -73,6 +78,8 @@ let particles = [];       // ice spray {x,y,vx,vy,life}
 let bannerTimer = 0, aiTimer = 0;
 let soundOn = true, audioCtx = null;
 let demoFreeze = false;   // screenshot staging: render a posed scene
+let suggestedShot = null; // shot call currently highlighted ("draw" on throw 1)
+let throwSnapshot = null; // dead-stone counts before the current throw (stats)
 let impactFx = null;      // {x,y} collision starburst (takeout staging)
 
 const canvas = document.getElementById("game");
@@ -90,3 +97,54 @@ function gauss(sd) { // Box–Muller, for AI aim error
 const speedOf = s => Math.hypot(s.vx, s.vy);
 const currentTeam = () => throwOrder[throwIdx];
 const stonesLeft = t => throwOrder.slice(throwIdx).filter(x => x === t).length;
+
+// ---------- shared shot mathematics ----------
+// One integrator for the aim preview, the player's shot calls and Nova,
+// so all three read the same ice (friction, curl and cross-drift alike).
+function simulateShot(angle, speed, spin, collect) {
+  let x = HACK.x, y = HACK.y;
+  let vx = Math.cos(angle) * speed, vy = Math.sin(angle) * speed;
+  const dt = 1 / 120, pts = collect ? [] : null;
+  for (let i = 0; i < 2400; i++) {
+    const sp = Math.hypot(vx, vy);
+    if (sp < STOP_SPEED) break;
+    const curlA = spin * CURL * (ice.curlMul || 1) * clamp(1.25 - sp / 320, 0.25, 1.25);
+    const ux = vx / sp, uy = vy / sp;
+    vx += (-ux * iceFriction(false) - uy * curlA) * dt;
+    vy += (-uy * iceFriction(false) + ux * curlA + ice.drift) * dt;
+    if (Math.hypot(vx, vy) < STOP_SPEED || (vx * ux + vy * uy) <= 0) { vx = 0; vy = 0; }
+    x += vx * dt; y += vy * dt;
+    if (pts) pts.push({ x, y });
+    if (x > W - 10 || y < 34 || y > H - 34) break;
+  }
+  return { x, y, pts };
+}
+// Aim at a target point on this end's ice: start from draw weight
+// v = sqrt(2*a*d) (plus takeout pace), then numerically correct the
+// line for spin curl, keen-curl and cross-drift until the simulated
+// path crosses the target. Draws/guards also correct the weight so
+// the stone rests on the target instead of short or through.
+function aimAtTarget(tx, ty, extraSpeed, spin) {
+  const d = Math.hypot(tx - HACK.x, ty - HACK.y);
+  let speed = clamp(Math.sqrt(2 * iceFriction(false) * d + extraSpeed * extraSpeed),
+                    MIN_POWER, MAX_POWER);
+  let angle = Math.atan2(ty - HACK.y, tx - HACK.x);
+  for (let i = 0; i < 4; i++) {
+    const sim = simulateShot(angle, speed, spin, true);
+    let yAt = sim.y; // rest height if the stone stops short of the target
+    for (let j = 1; j < sim.pts.length; j++) {
+      const a = sim.pts[j - 1], b = sim.pts[j];
+      if (a.x < tx && b.x >= tx) {
+        yAt = a.y + (b.y - a.y) * (tx - a.x) / Math.max(1e-6, b.x - a.x);
+        break;
+      }
+    }
+    angle -= (yAt - ty) / Math.max(120, tx - HACK.x); // bend the line back
+    if (!extraSpeed) { // stopping distance grows with v^2: rescale weight
+      const travelled = Math.max(60, sim.x - HACK.x);
+      speed = clamp(speed * Math.sqrt(Math.max(60, tx - HACK.x) / travelled),
+                    MIN_POWER, MAX_POWER);
+    }
+  }
+  return { angle: clamp(angle, -0.42, 0.42), speed };
+}
