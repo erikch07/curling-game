@@ -54,13 +54,11 @@
   table.score td.cur{background:rgba(255,201,77,.16); border-radius:6px;}
   .dot{display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:6px;
        vertical-align:-1px; box-shadow:inset -2px -2px 3px rgba(0,0,0,.45), inset 2px 2px 3px rgba(255,255,255,.5);}
-  .dot.red{background:var(--red);} .dot.blue{background:var(--blue);}
   .status{flex:1; min-width:260px; display:flex; flex-direction:column; justify-content:center; gap:3px;}
   .status .big{font-size:17px; font-weight:750;}
   .status .small{font-size:12.5px; color:var(--muted);}
   .pips{display:flex; gap:5px; align-items:center; font-size:12px; color:var(--muted);}
   .pip{width:13px; height:13px; border-radius:50%; border:2px solid rgba(255,255,255,.35);}
-  .pip.red{background:var(--red);} .pip.blue{background:var(--blue);}
   .pip.used{opacity:.18;}
 
   /* ---- stage ---- */
@@ -96,7 +94,7 @@
 <div class="wrap">
   <header>
     <h1>Curling Clash</h1>
-    <span class="tag">Draw, take out, sweep — and read the ice: it changes every end.</span>
+    <span class="tag">Three sheets, three skips — draw, take out, sweep, and read the ice.</span>
     <div class="spacer"></div>
     <button id="btnSound" title="Toggle sound">Sound: on</button>
     <button id="btnHelp">? How to play</button>
@@ -123,10 +121,10 @@
       <button data-format="classic" class="formatBtn">Classic 6 ends × 6</button>
       <button data-format="championship" class="formatBtn">Championship 8×8</button>
     </div>
-    <div class="group">CPU skip
-      <button data-diff="rookie" class="diffBtn">Rookie</button>
-      <button data-diff="club" class="diffBtn on">Club</button>
-      <button data-diff="champion" class="diffBtn">Champion</button>
+    <div class="group">Sheet
+      <button data-sheet="aurora" class="sheetBtn on">Aurora Night</button>
+      <button data-sheet="classic" class="sheetBtn">Glacier Classic</button>
+      <button data-sheet="canyon" class="sheetBtn">Canyon Dusk</button>
     </div>
     <div class="group">Shot call
       <button data-shot="draw" class="shotBtn">Draw</button>
@@ -135,18 +133,39 @@
     </div>
   </div>
   <div class="controls">
+    <div class="group">Opponent
+      <button data-opp="nova" class="oppBtn">Nova · Surgeon</button>
+      <button data-opp="koda" class="oppBtn">Koda · Hammer</button>
+      <button data-opp="mira" class="oppBtn on">Mira · Architect</button>
+    </div>
+    <div class="group">Difficulty
+      <button data-diff="rookie" class="diffBtn">Rookie</button>
+      <button data-diff="club" class="diffBtn on">Club</button>
+      <button data-diff="champion" class="diffBtn">Champion</button>
+    </div>
     <div class="group">Spin
       <button data-spin="-1" class="spinBtn">↺ Left curl</button>
       <button data-spin="0" class="spinBtn">• Straight</button>
       <button data-spin="1" class="spinBtn on">↻ Right curl</button>
     </div>
+  </div>
+  <div class="controls">
     <div class="group">Power
       <div class="meter"><div class="fill" id="powerFill"></div><div class="tick" id="drawTick" title="Draw weight"></div></div>
       <span id="powerPct">0%</span>
     </div>
     <div class="group" id="sweepHint">While your stone slides: <b>hold mouse / S</b> to sweep</div>
     <div class="group" id="matchStats">Shots 0 · Takeouts 0 · Closest —</div>
-    <div class="group" id="iceReport"><b>Ice:</b> Standard ice — true weight, honest curl</div>
+    <div class="group" id="iceReport"><b>Aurora Night · Ice:</b> Standard ice — true weight, honest curl</div>
+  </div>
+
+  <div class="controls">
+    <div class="group">Called shots
+      <button data-puzzle="peel" class="puzzleBtn">Peel &amp; Stay</button>
+      <button data-puzzle="double" class="puzzleBtn">Double Clear</button>
+      <button data-puzzle="thread" class="puzzleBtn">Thread the Guard</button>
+    </div>
+    <div class="group">One stone each · R retries · New game returns to the match</div>
   </div>
 
   <footer class="hint">
@@ -156,7 +175,10 @@
     <kbd>Space</kbd> throw · hold <kbd>S</kbd> to sweep · <kbd>R</kbd> restart.
     Pick a format (Sprint 4×4, Classic 6×6, Championship 8 ends × 8 stones) and a CPU
     difficulty, or tap a shot call (Draw / Guard / Takeout) to preset aim, power and spin.
-    Nova starts with the hammer, so you throw first; the team that scores an end gives up the hammer (last stone).
+    Pick a sheet (Aurora Night bends, Canyon Dusk runs fast and heavy)
+    and a skip (Nova balanced, Koda all takeouts, Mira all guards).
+    Your opponent starts with the hammer, so you throw first; the team that scores an end gives up the hammer (last stone).
+    Or try a called-shot puzzle: one stone, declared target, R to retry.
   </footer>
 </div>
 

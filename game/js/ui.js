@@ -15,7 +15,7 @@ function updateScoreboard() {
   for (let i = 1; i <= ends; i++) html += `<th>${i}</th>`;
   html += "<th>TOTAL</th><th>HAMMER</th></tr>";
   for (let t = 0; t < 2; t++) {
-    html += `<tr><td class="team"><span class="dot ${t === 0 ? "red" : "blue"}"></span>${TEAM[t].name}</td>`;
+    html += `<tr><td class="team"><span class="dot" style="background:${TEAM[t].color}"></span>${TEAM[t].name}</td>`;
     for (let i = 0; i < ends; i++) {
       const v = scores[t][i];
       html += `<td class="${i === endNo - 1 && phase !== "over" ? "cur" : ""}">${v === undefined ? "–" : v}</td>`;
@@ -24,12 +24,19 @@ function updateScoreboard() {
     html += `<td class="total">${sum(scores[t])}</td><td>${hammer === t ? hammerIcon : ""}</td></tr>`;
   }
   $("scoreTable").innerHTML = html;
-  // stones-remaining pips
+  // stones-remaining pips (puzzle mode: just your called shots)
   let pips = "";
+  if (mode === "puzzle" && puzzle) {
+    pips += `<span>You</span>`;
+    for (let i = 0; i < puzzle.throws; i++)
+      pips += `<span class="pip ${i < puzzle.throws - stonesLeft(0) ? "used" : ""}" style="background:${TEAM[0].color}"></span>`;
+    $("pips").innerHTML = pips;
+    return;
+  }
   for (let t = 0; t < 2; t++) {
     pips += `<span>${TEAM[t].name}</span>`;
     for (let i = 0; i < STONES_PER_END; i++)
-      pips += `<span class="pip ${t === 0 ? "red" : "blue"} ${i < STONES_PER_END - stonesLeft(t) ? "used" : ""}"></span>`;
+      pips += `<span class="pip ${i < STONES_PER_END - stonesLeft(t) ? "used" : ""}" style="background:${TEAM[t].color}"></span>`;
     if (t === 0) pips += "<span style='width:14px'></span>";
   }
   $("pips").innerHTML = pips;

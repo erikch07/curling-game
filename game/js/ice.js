@@ -6,22 +6,28 @@
 // ================================================================
 const iceCanvas = document.createElement("canvas");
 iceCanvas.width = W; iceCanvas.height = H;
-(function paintIce() {
+// Repainted only when the sheet changes, never per frame. Geometry,
+// ring colours and label positions are identical on all three sheets;
+// only the palette, board lettering and edge decor change, and decor
+// stays in the edge bands (y < 70 or y > 490), clear of the house and
+// the centre-line corridor.
+function paintIce() {
+  const pal = sheet().palette;
   const c = iceCanvas.getContext("2d");
-  // base ice: cool vertical gradient with a soft centre glow
+  // base ice: vertical gradient with a soft glow behind the house
   const g = c.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, "#cfe6f7"); g.addColorStop(0.5, "#eef7ff"); g.addColorStop(1, "#c3def3");
+  g.addColorStop(0, pal.base[0]); g.addColorStop(0.5, pal.base[1]); g.addColorStop(1, pal.base[2]);
   c.fillStyle = g; c.fillRect(0, 0, W, H);
   const glow = c.createRadialGradient(HOUSE_X, CENTER_Y, 40, HOUSE_X, CENTER_Y, 420);
-  glow.addColorStop(0, "rgba(255,255,255,.55)"); glow.addColorStop(1, "rgba(255,255,255,0)");
+  glow.addColorStop(0, pal.glow[0]); glow.addColorStop(1, pal.glow[1]);
   c.fillStyle = glow; c.fillRect(0, 0, W, H);
 
   // pebbled-ice texture: thousands of tiny frost speckles (deterministic)
-  let seed = 42;
+  let seed = sheet().seed;
   const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
   for (let i = 0; i < 5200; i++) {
     const x = rnd() * W, y = rnd() * H, r = 0.6 + rnd() * 1.5;
-    c.fillStyle = rnd() > 0.5 ? "rgba(255,255,255,.5)" : "rgba(140,180,220,.35)";
+    c.fillStyle = rnd() > 0.5 ? pal.speckle[0] : pal.speckle[1];
     c.beginPath(); c.arc(x, y, r, 0, 7); c.fill();
   }
   // long skate / broom sheen streaks
@@ -32,26 +38,53 @@ iceCanvas.width = W; iceCanvas.height = H;
   }
   c.globalAlpha = 1;
 
+  // sheet decor, edge bands only
+  if (sheet().decor === "aurora") {
+    // aurora ribbons drifting along the top and bottom ice edges
+    const ribbon = (y0, amp, tint) => {
+      c.strokeStyle = tint; c.lineWidth = 13; c.lineCap = "round";
+      c.beginPath(); c.moveTo(-20, y0);
+      c.bezierCurveTo(280, y0 - amp, 560, y0 + amp, 760, y0 - amp * 0.6);
+      c.bezierCurveTo(880, y0 - amp * 1.1, 960, y0 + amp * 0.4, W + 20, y0);
+      c.stroke();
+    };
+    ribbon(48, 13, "rgba(64,224,190,.20)");
+    ribbon(60, 10, "rgba(150,110,255,.16)");
+    ribbon(H - 48, 13, "rgba(64,224,190,.20)");
+    ribbon(H - 60, 10, "rgba(150,110,255,.16)");
+  }
+
   // side boards
   const board = c.createLinearGradient(0, 0, 0, 26);
-  board.addColorStop(0, "#274b73"); board.addColorStop(1, "#16324f");
+  board.addColorStop(0, pal.board[0]); board.addColorStop(1, pal.board[1]);
   c.fillStyle = board; c.fillRect(0, 0, W, 24); c.fillRect(0, H - 24, W, 24);
-  c.fillStyle = "rgba(255,201,77,.9)"; c.fillRect(0, 24, W, 3); c.fillRect(0, H - 27, W, 3);
-  // arena lettering on the boards
+  if (sheet().decor === "canyon") {
+    // sedimentary strata striping across the boards
+    const strata = ["rgba(255,205,150,.20)", "rgba(120,60,25,.35)",
+                    "rgba(255,170,100,.16)", "rgba(80,40,16,.35)"];
+    strata.forEach((tint, i) => {
+      c.fillStyle = tint;
+      c.fillRect(0, 3 + i * 6, W, 3); c.fillRect(0, H - 24 + 3 + i * 6, W, 3);
+    });
+  }
+  c.fillStyle = pal.stripe; c.fillRect(0, 24, W, 3); c.fillRect(0, H - 27, W, 3);
+  // arena lettering: sheet name on the outer boards, game name centre
   c.fillStyle = "rgba(220,238,255,.6)"; c.font = "800 13px sans-serif";
   c.textAlign = "center";
   for (const bx of [180, 500, 820]) {
-    c.fillText("C U R L I N G   C L A S H", bx, 17);
-    c.fillText("C U R L I N G   C L A S H", bx, H - 8);
+    const text = bx === 500 ? "C U R L I N G   C L A S H" : pal.lettering;
+    c.fillText(text, bx, 17);
+    c.fillText(text, bx, H - 8);
   }
   c.textAlign = "left";
 
   // centre line + tee line
-  c.strokeStyle = "rgba(70,120,175,.55)"; c.lineWidth = 2;
+  c.strokeStyle = pal.line; c.lineWidth = 2;
   c.beginPath(); c.moveTo(30, CENTER_Y); c.lineTo(W - 20, CENTER_Y); c.stroke();
   c.beginPath(); c.moveTo(HOUSE_X, 40); c.lineTo(HOUSE_X, H - 40); c.stroke();
 
-  // house rings: blue / white / red / white button (classic colours)
+  // house rings: blue / white / red / white button (classic colours,
+  // the same on every sheet so the house always reads instantly)
   const ring = (r, fill) => { c.fillStyle = fill; c.beginPath(); c.arc(HOUSE_X, CENTER_Y, r, 0, 7); c.fill(); };
   ring(RING.outer, "rgba(38,102,196,.88)");
   ring(RING.mid,   "rgba(248,252,255,.96)");
@@ -67,7 +100,7 @@ iceCanvas.width = W; iceCanvas.height = H;
   // hog line (red) and back line
   c.fillStyle = "rgba(214,48,72,.75)"; c.fillRect(HOG_X - 3, 27, 6, H - 54);
   c.fillStyle = "rgba(38,102,196,.6)"; c.fillRect(BACK_X - 2, 27, 4, H - 54);
-  c.fillStyle = "rgba(30,70,120,.8)"; c.font = "700 12px sans-serif";
+  c.fillStyle = pal.label; c.font = "700 12px sans-serif";
   c.textAlign = "right"; c.fillText("HOG LINE", HOG_X - 10, 44);   // clear of the red line
   c.textAlign = "left";  c.fillText("BACK LINE", BACK_X + 10, 44); // clear of the back line
   c.textAlign = "right"; c.fillText("HOUSE", HOUSE_X - 10, CENTER_Y - RING.outer - 10);
@@ -77,12 +110,13 @@ iceCanvas.width = W; iceCanvas.height = H;
   c.fillStyle = "#33475e";
   c.beginPath(); c.roundRect(HACK.x - 26, CENTER_Y - 30, 16, 60, 6); c.fill();
   c.fillStyle = "rgba(255,255,255,.25)"; c.fillRect(HACK.x - 24, CENTER_Y - 28, 4, 56);
-  c.fillStyle = "rgba(30,70,120,.75)"; c.fillText("HACK", HACK.x - 34, CENTER_Y + 52);
+  c.fillStyle = pal.labelSoft; c.fillText("HACK", HACK.x - 34, CENTER_Y + 52);
 
   // distance markers along the sheet
-  c.fillStyle = "rgba(70,120,175,.5)"; c.font = "600 11px sans-serif";
+  c.fillStyle = pal.line; c.font = "600 11px sans-serif";
   for (let x = 200; x < HOG_X; x += 100) c.fillText("·", x, CENTER_Y - 8);
-})();
+}
+paintIce(); // default sheet; repainted on sheet switch
 
 // ================================================================
 //  Drawing stones, brush, effects
@@ -142,10 +176,10 @@ function drawBrush(c, x, y, team) {
 
 let aimCache = { key: "", pts: [], end: null, contact: false };
 function simulateAim() {
-  // Same integrator as the shot calls and Nova (simulateShot in
+  // Same integrator as the shot calls and the CPU skip (simulateShot in
   // config.js), so the preview prices in this end's ice exactly.
   // Cached: recomputed only when aim, ice or stone positions change.
-  const key = [aim.angle.toFixed(4), aim.power.toFixed(3), aim.spin, ice.name,
+  const key = [aim.angle.toFixed(4), aim.power.toFixed(3), aim.spin, ice.name, sheetKey,
     stones.filter(s => !s.dead).map(s => Math.round(s.x) + "," + Math.round(s.y)).join(";")].join("|");
   if (key === aimCache.key) return aimCache;
   const v0 = MIN_POWER + aim.power * (MAX_POWER - MIN_POWER);

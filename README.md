@@ -6,17 +6,23 @@
 
 An original curling game built for the
 [make.fun "Make the best curling game" bounty](https://make.fun/bounty/best-curling-game-20261228-2125).
-You (red) play against CPU skip Nova (blue): draw to the button, guard your
-shot stone, take out the opponent's counters, and sweep your stone home.
-Nova starts with the hammer, so you throw first — and the opening Draw is
-pre-called: one drag-release (or one Space press) puts a stone in the house.
-Pick a format (Sprint 4 ends × 4 stones, Classic 6×6, Championship 8×8) and
-a difficulty (Rookie / Club / Champion), or tap a shot call — Draw, Guard,
-Takeout — to preset aim, power and spin for this end's ice. The ice changes
-every end (standard, fast, heavy, cross-drift, keen curl) and the forecast
-is shown before you throw: reading the sheet is part of the tactics, and
-sweeping fights the drift. Every throw gets a result callout, and Nova has
-opinions about the big ones.
+You (red) face a CPU skip with a personality: **Nova the Surgeon**
+(balanced), **Koda the Hammer** (hits everything, guards almost
+nothing), or **Mira the Architect** (builds guards, draws tight).
+Pick your sheet — **Aurora Night** (keen-curl and cross-drift ice),
+**Glacier Classic**, or **Canyon Dusk** (fast and heavy ice) — then
+draw to the button, guard your shot stone, take out the counters, and
+sweep your stone home. The ice changes every end and the forecast is
+shown before you throw: reading the sheet is part of the tactics. Your
+opponent starts with the hammer, so you throw first — and the opening
+Draw is pre-called: one drag-release (or one Space press) puts a stone
+in the house. Three formats (Sprint 4×4, Classic 6×6, Championship
+8×8), three difficulties (Rookie / Club / Champion), and one-tap shot
+calls (Draw / Guard / Takeout) that preset aim, power and spin for
+this end's ice. Every throw gets a result callout, and every skip has
+opinions about the big ones. Short on time? Three called-shot puzzles
+— Peel & Stay, Double Clear, Thread the Guard — give you one stone
+and a declared target.
 
 ![Cover](screenshots/1-cover.jpg)
 
@@ -37,11 +43,17 @@ no build step, no server, no network requests, no external assets.
 | `Space` | Throw with current aim settings |
 | Hold `S` | Sweep |
 | `R` | Restart match |
+| Sheet / Opponent buttons | New match on that sheet / against that skip |
+| Called shots buttons | One-stone puzzle, hand-aim only; `R` retries |
 
 ## Rules implemented
 
-- Three formats (4×4, 6×6, 8×8) and three CPU difficulties; teams alternate throws.
-- The **hammer** (last stone of the end) starts with Nova, so you throw
+- Three sheets, three CPU skips, three formats (4×4, 6×6, 8×8) and three
+  difficulties; teams alternate throws. Each sheet favours different ice:
+  Aurora Night bends (keen curl, cross-drift), Canyon Dusk runs fast and
+  heavy, Glacier Classic rotates through everything. End 1 is always
+  standard ice, so the opening Draw lands the same everywhere.
+- The **hammer** (last stone of the end) starts with your opponent, so you throw
   first; the team that scores an end gives the hammer to the opponent.
   A blank end keeps the hammer.
 - Only the team with the stone closest to the button scores — one point for
@@ -61,22 +73,29 @@ no build step, no server, no network requests, no external assets.
 - **Collisions** are equal-mass, near-elastic (restitution 0.92) with spin
   transfer, sub-stepped so fast takeouts can't tunnel through stones.
 - **CPU** reads the house each throw and picks a draw, guard, or takeout —
-  peeling your second stone, guarding on the line that covers her shot
-  stone, drawing a second counter on the far side of the button. She uses
-  the same ice-aware aim correction as your shot calls (curl, keen-curl
-  and cross-drift priced in), sweeps only when her stone is projected
-  short, and adds human-like error that shrinks with difficulty.
-  Difficulties were tuned by whole-match simulation against a shot-call
-  player policy (200 Sprint matches each).
+  peeling your second stone, guarding on the line that covers the shot
+  stone, drawing a second counter on the far side of the button. All
+  three skips use the same ice-aware aim correction as your shot calls
+  (curl, keen-curl and cross-drift priced in), sweep only when the stone
+  is projected short, and add human-like error that shrinks with
+  difficulty. Personality is parameterised on top: Nova's parameters are
+  the tuned baseline; Koda and Mira trade takeout appetite, guard rate,
+  pace and draw scatter around it — Koda peels almost anything and
+  rarely guards, Mira guards early, draws tight and takes out only
+  when it matters. Difficulties and personalities were tuned by
+  whole-match simulation against a shot-call player policy (200 Sprint
+  matches each).
 
 ## Source layout
 
 `game/index.html` plus one classic script per responsibility under
-`game/js/`: `config` (geometry, formats, difficulties, ice conditions),
-`ice` (sheet rendering, aim preview), `physics` (friction, curl,
-collisions, scoring), `ai` (Nova's draw/guard/takeout choice), `match`
-(end flow, hammer, stats), `ui`, `input` (drag-to-throw, shot calls),
-`render`, `demo` (screenshot staging).
+`game/js/`: `config` (geometry, formats, difficulties, ice conditions,
+sheets, opponents), `ice` (sheet rendering for all three sheets, aim
+preview), `physics` (friction, curl, collisions, scoring), `ai`
+(personality-parameterised draw/guard/takeout choice), `match` (end
+flow, hammer, stats, result callouts, puzzle checks), `ui`, `input` (drag-to-throw,
+shot calls, sheet/opponent pickers), `render`, `demo` (screenshot
+staging).
 
 ## License
 

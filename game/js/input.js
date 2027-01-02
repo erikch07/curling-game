@@ -1,5 +1,6 @@
 /* Curling Clash — input.js
-   Mouse/touch/keyboard input, format & difficulty pickers, shot calls.
+   Mouse/touch/keyboard input, format/sheet/opponent/difficulty
+   pickers, shot calls.
    Classic script, loaded in order by index.html; no modules, no network. */
 // ================================================================
 //  Input: mouse / touch drag-to-throw, hold-to-sweep, keyboard
@@ -55,7 +56,9 @@ const keys = {};
 window.addEventListener("keydown", e => {
   keys[e.key.toLowerCase()] = true;
   if (e.key === " ") e.preventDefault();
-  if (e.key.toLowerCase() === "r") newGame();
+  if (e.key.toLowerCase() === "r") {
+    if (mode === "puzzle") startPuzzle(puzzle.id); else newGame();
+  }
   if (phase !== "aim" || currentTeam() !== 0) return;
   if (e.key.startsWith("Arrow")) markShotCall(null);
   if (e.key === "ArrowLeft") aim.angle = clamp(aim.angle - 0.006, -0.42, 0.42);
@@ -79,6 +82,36 @@ function setSpin(v) {
 document.querySelectorAll(".spinBtn").forEach(b =>
   b.addEventListener("click", () => setSpin(+b.dataset.spin)));
 
+// ---------- sheet / opponent pickers (restart the match) ----------
+// restart=false is for screenshot staging: switch the look and the
+// skip without wiping the posed scene.
+function applySheet(key, restart = true) {
+  sheetKey = key;
+  paintIce();
+  document.querySelectorAll(".sheetBtn").forEach(b =>
+    b.classList.toggle("on", b.dataset.sheet === key));
+  if (restart) {
+    newGame();
+    setStatus(`New match — ${sheet().name}, Draw called`, sheet().tagline);
+  }
+}
+document.querySelectorAll(".sheetBtn").forEach(b =>
+  b.addEventListener("click", () => applySheet(b.dataset.sheet)));
+function applyOpponent(key, restart = true) {
+  opponentKey = key;
+  const opp = opponent();
+  Object.assign(TEAM[1], { name: opp.name, color: opp.color, dark: opp.dark, light: opp.light });
+  document.querySelectorAll(".oppBtn").forEach(b =>
+    b.classList.toggle("on", b.dataset.opp === key));
+  if (restart) {
+    newGame();
+    setStatus(`${opp.name} the ${opp.epithet} — Draw called`,
+      `${opp.tagline} Drag back & release, or press Space.`);
+  }
+}
+document.querySelectorAll(".oppBtn").forEach(b =>
+  b.addEventListener("click", () => applyOpponent(b.dataset.opp)));
+
 // ---------- format / difficulty pickers (restart the match) ----------
 document.querySelectorAll(".formatBtn").forEach(b =>
   b.addEventListener("click", () => {
@@ -89,7 +122,7 @@ document.querySelectorAll(".formatBtn").forEach(b =>
       x.classList.toggle("on", x === b));
     newGame();
     setStatus(`New match — ${f.label}, Draw called`,
-      `${f.stones} stones each per end · hammer: Nova · drag back & release, or press Space`);
+      `${f.stones} stones each per end · hammer: ${TEAM[1].name} · drag back & release, or press Space`);
   }));
 document.querySelectorAll(".diffBtn").forEach(b =>
   b.addEventListener("click", () => {
@@ -97,12 +130,16 @@ document.querySelectorAll(".diffBtn").forEach(b =>
     document.querySelectorAll(".diffBtn").forEach(x =>
       x.classList.toggle("on", x === b));
     newGame();
-    setStatus(`CPU skip Nova — ${difficulty.label}, Draw called`,
+    setStatus(`Difficulty ${difficulty.label} vs ${TEAM[1].name} — Draw called`,
       "Drag back & release — or press Space. Land closest to the button.");
   }));
 
 // ---------- shot calls: one-tap aim/power/spin presets ----------
 function callShot(kind) {
+  if (mode === "puzzle") { // called shots are hand-aimed, no presets
+    setStatus("Called shot — hand-aim only", puzzle.goal);
+    return;
+  }
   if (phase !== "aim" || currentTeam() !== 0) return;
   const inHouse = houseStones()
     .map(s => ({ s, d: Math.hypot(s.x - HOUSE_X, s.y - CENTER_Y) }))
@@ -119,7 +156,7 @@ function callShot(kind) {
   aim.power = clamp((called.speed - MIN_POWER) / (MAX_POWER - MIN_POWER), 0.03, 1);
   setSpin(spin); updatePower(); markShotCall(kind);
   setStatus(`Shot called: ${kind}`,
-    kind === "takeout" ? "Pace to drive Nova's shot stone out — release to throw."
+    kind === "takeout" ? `Pace to drive ${TEAM[1].name}'s shot stone out — release to throw.`
       : kind === "guard" ? "Guard the centre line in front of the house."
       : "Draw weight to the button — sweep to carry it home.");
 }
@@ -131,6 +168,8 @@ function markShotCall(kind) {
   document.querySelectorAll(".shotBtn").forEach(b =>
     b.classList.toggle("on", b.dataset.shot === kind));
 }
+document.querySelectorAll(".puzzleBtn").forEach(b =>
+  b.addEventListener("click", () => startPuzzle(b.dataset.puzzle)));
 $("btnNew").addEventListener("click", newGame);
 $("btnSound").addEventListener("click", e => {
   soundOn = !soundOn;
